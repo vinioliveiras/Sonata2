@@ -41,6 +41,7 @@
 #include <wayfire/plugins/animate/animate.hpp>
 #include <wayfire/plugins/common/shared-core-data.hpp>
 #include "sonata-genie.hpp"
+#include "sonata-motion.hpp"
 #include <wayfire/core.hpp>
 #include "wayfire/geometry.hpp"
 #include "wayfire/plugins/common/input-grab.hpp"
@@ -758,59 +759,16 @@ static void remove_size_watch(wayfire_toplevel_view v)
     }
 }
 
-static constexpr int ZOOM_MS = 320;                  // (the bounce at the end needs a little longer)
-static constexpr double ZOOM_OVERSHOOT_PX = 10;      // the farthest the frame goes past where it lands
-
-/* Zoom's curve (Vini: macOS Golden Gate's windows "bounce" a little as they
- * open and as they're zoomed): ease out, past the end and back -- "back"
- * easing. lerp_bounce keeps the overshoot to a few pixels, whatever the
- * distance: a maximize is ~1000 px, a 7% overshoot there flew far past the
- * screen's edges. */
-static double ease_out_back(double t)
-{
-    const double c1 = 1.2, c3 = c1 + 1;
-    const double u  = t - 1;
-    return 1 + c3 * u * u * u + c1 * u * u;
-}
-
-static constexpr double BACK_PEAK = 0.0529;          // ease_out_back's highest point past 1
-
-static double lerp_bounce(double a, double b, double t)
-{
-    double e = ease_out_back(std::clamp(t, 0.0, 1.0));
-    if (e <= 1)
-    {
-        return a + (b - a) * e;
-    }
-
-    // past b: the same bump, scaled to at most ZOOM_OVERSHOOT_PX (cut off
-    // instead, the frame sat stuck past its place, then snapped back)
-    double reach = std::min(ZOOM_OVERSHOOT_PX, std::abs(b - a) * 0.08);
-    return b + (b > a ? 1 : -1) * reach * std::min(1.0, (e - 1) / BACK_PEAK);
-}
-
-/* "sonata-pop", an effect for Wayfire's animate plugin (config/wayfire.ini:
- * open_animation / close_animation). Vini: macOS Golden Gate's windows open
- * with a little bounce. Opening: from POP_FROM of its size and clear, the
- * window fades in quickly while it grows a little past its size
- * (~POP_FROM + overshoot) and settles back, a damped spring. Closing: a quick
- * shrink and fade, no bounce, in the first CLOSE_PART of the time. */
-static constexpr int POP_MS = 360;
-static constexpr double POP_FROM = 0.92;
-static constexpr double POP_FADE_PART = 0.35;       // fully opaque by here
-static constexpr double CLOSE_PART = 0.5;
-
-static double pop_scale(double t)
-{
-    if (t >= 1)
-    {
-        return 1;
-    }
-
-    // 1 - A e^(-k t) cos(w t): from POP_FROM, past 1 (~1.02 at t ~0.4), settles
-    const double A = 1 - POP_FROM, k = 3.5, w = 2.4 * M_PI;
-    return 1 - A * std::exp(-k * t) * std::cos(w * t);
-}
+/* The curves (sonata-motion.hpp; Vini, 2026-12: they should feel like
+ * WacOS's). Zoom's frame lands softly on its place without going past it --
+ * it overshot by up to 10 px before (back easing), more wobble than macOS.
+ * "sonata-pop", an effect for Wayfire's animate plugin (config/wayfire.ini:
+ * open_animation / close_animation): opening, from a little smaller and
+ * clear, the window grows into place with the lightest settle and is
+ * opaque early; closing, a quick small shrink and fade. */
+using sonata_motion::ZOOM_MS;
+using sonata_motion::POP_MS;
+using sonata_motion::CLOSE_PART;
 
 class sonata_pop_t : public wf::animate::animation_base_t
 {
@@ -844,14 +802,12 @@ class sonata_pop_t : public wf::animate::animation_base_t
         double scale, alpha;
         if (hiding)
         {
-            double c = std::min(1.0, t / CLOSE_PART);
-            double e = c * c;                              // ease in: it leaves quickly
-            scale = 1 - (1 - POP_FROM) * 0.6 * e;
-            alpha = 1 - e;
+            scale = sonata_motion::close_scale(t);
+            alpha = sonata_motion::close_alpha(t);
         } else
         {
-            scale = pop_scale(t);
-            alpha = std::min(1.0, t / POP_FADE_PART);
+            scale = sonata_motion::pop_scale(t);
+            alpha = sonata_motion::pop_alpha(t);
         }
 
         tr->scale_x = tr->scale_y = scale;
@@ -1031,7 +987,7 @@ class wayfire_resize : public wf::per_output_plugin_instance_t, public wf::point
     wf::geometry_t zoom_from, zoom_hint, zoom_seen;     // zoom_seen: where it started, as seen
     int zoom_tiled = -1;                                 // the tiling it goes to
     wf::animation::simple_animation_t zoom{wf::create_option(ZOOM_MS),
-        wf::animation::smoothing::linear};               // (the curve: lerp_bounce)
+        wf::animation::smoothing::linear};               // (the curve: sonata_motion::zoom_lerp)
     wf::shared_data::ref_ptr_t<wf::animate::animate_effects_registry_t> effects;
     wf::effect_hook_t zoom_hook = [=] () { zoom_step(); };
 
@@ -1193,10 +1149,12 @@ class wayfire_resize : public wf::per_output_plugin_instance_t, public wf::point
             // the genie (sonata-genie.hpp): Wayfire's own broke with its Vulkan port
             effects->register_effect("sonata-genie", wf::animate::effect_description_t{
                 .generator = [] { return std::make_unique<wf::sonata_genie::sonata_genie_animation>(); },
+                // its own time, linear: the curve is sonata_motion's (genie_progress);
+                // squeezimize_duration stays Wayfire's own squeezimize's (the fallback)
                 .default_duration = [] () -> std::optional<wf::animation_description_t>
                 {
-                    wf::option_wrapper_t<wf::animation_description_t> d{"animate/squeezimize_duration"};
-                    return d.value();
+                    return wf::animation_description_t{sonata_motion::GENIE_MS,
+                        wf::animation::smoothing::linear, "linear"};
                 },
             });
         }
@@ -1788,9 +1746,10 @@ class wayfire_resize : public wf::per_output_plugin_instance_t, public wf::point
             // from the window as seen to the window as it will be seen (tiled: no shadow)
             auto a = zoom_seen, b = visible(zooming, to, zoom_tiled);
             ghost->set({
-                (int)std::round(lerp_bounce(a.x, b.x, t)), (int)std::round(lerp_bounce(a.y, b.y, t)),
-                std::max(1, (int)std::round(lerp_bounce(a.width, b.width, t))),
-                std::max(1, (int)std::round(lerp_bounce(a.height, b.height, t)))});
+                (int)std::round(sonata_motion::zoom_lerp(a.x, b.x, t)),
+                (int)std::round(sonata_motion::zoom_lerp(a.y, b.y, t)),
+                std::max(1, (int)std::round(sonata_motion::zoom_lerp(a.width, b.width, t))),
+                std::max(1, (int)std::round(sonata_motion::zoom_lerp(a.height, b.height, t)))});
         }
 
         if (!zoom.running())

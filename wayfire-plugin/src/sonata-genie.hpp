@@ -1,13 +1,17 @@
 /*
- * Sonata's genie: Wayfire's squeezimize effect (animate plugin), as it was
- * before Wayfire ported it to Vulkan (WayfireWM/wayfire 4aab2ddb, Nov 2026).
- * That port fetches the window's picture inside the GLES subpass: for a
- * window drawn off-screen first (sub-surfaces, a decoration -- Chrome,
- * Sonata's apps) the picture's own framebuffer was left bound, and every
- * frame failed with GL_INVALID_FRAMEBUFFER_OPERATION -- Vini: no genie when
- * minimizing or restoring. Here the picture comes before the subpass, as
- * before, and the shader matches the picture's texture type. Registered by
+ * Sonata's genie (minimize into the Dock, and back), registered by
  * sonata-resize as "sonata-genie" (Settings > Desktop & Dock: Genie effect).
+ *
+ * The scene node, render instance and Dock-edge test come from Wayfire's
+ * squeezimize effect as it was before its Vulkan port (MIT, Scott Moreau;
+ * that port drew nothing on GL -- Vini: no genie at all). The shape is
+ * Sonata's own now (Vini, 2026-12: it should feel like WacOS's): the window
+ * is a mesh whose rows pour into the Dock bottom first, its sides an S
+ * funnel narrowing to the slot, squeezed to the slot's height and faded
+ * at the end, in about half a second on macOS's curve (sonata-motion.hpp).
+ * Squeezimize's only slid the uncompressed picture down through the funnel
+ * and cut it off there, in 269 ms. The picture is fetched before the GL
+ * subpass and drawn with its own texture type, as before.
  * Classes renamed: the animate plugin's own symbols live in the same process.
  *
  * The MIT License (MIT)
@@ -48,6 +52,9 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <wayfire/plugins/animate/animate.hpp>
+#include <algorithm>
+#include <vector>
+#include "sonata-motion.hpp"
 
 
 static const char *sonata_genie_vert_source =
@@ -67,6 +74,7 @@ void main() {
 }
 )";
 
+// the mesh does the shape: the picture as it is, faded at the end
 static const char *sonata_genie_frag_source =
     R"(
 #version 100
@@ -76,102 +84,11 @@ static const char *sonata_genie_frag_source =
 precision highp float;
 
 varying highp vec2 uv;
-uniform highp float progress;
-uniform highp vec4 src_box;
-uniform highp vec4 target_box;
-uniform int upward;
+uniform highp float alpha;
 
 void main()
 {
-    float y, sigmoid;
-    vec2 uv_squeeze;
-    float inv_w = 1.0 / (src_box.z - src_box.x);
-    float inv_h = 1.0 / (src_box.w - src_box.y);
-    float progress_pt_one = pow(clamp(progress, 0.0, 0.25) * 4.0, 2.0);
-    float progress_pt_two = pow(progress, 2.0);
-
-    uv_squeeze.x = inv_w * (uv.x - src_box.x);
-    uv_squeeze.y = inv_h * (uv.y - 1.0 + src_box.w);
-
-    if (upward == 1)
-    {
-        y = uv.y;
-        uv_squeeze.y += -progress_pt_two * (inv_h - target_box.w);
-        sigmoid = 1.0 / (1.0 + pow(2.718, -(y * (1.0 / (src_box.w - target_box.w)) * 15.0 - 10.0)));
-    } else
-    {
-        y = 1.0 - uv.y;
-        uv_squeeze.y -= -progress_pt_two * (inv_h - target_box.y + target_box.w);
-        sigmoid = 1.0 / (1.0 + pow(2.718, -(y * (1.0 / (target_box.w - src_box.y)) * 15.0 - 10.0)));
-    }
-
-    float t = sigmoid * progress_pt_one;
-    float sx0 = mix(src_box.x, target_box.x, t);
-    float sx1 = mix(src_box.z, target_box.z, t);
-    uv_squeeze.x = (uv.x - sx0) / (sx1 - sx0);
-
-    if (uv_squeeze.x < 0.0 || uv_squeeze.y < 0.0 ||
-        uv_squeeze.x > 1.0 || uv_squeeze.y > 1.0)
-    {
-        discard;
-    }
-
-    gl_FragColor = get_pixel(uv_squeeze);
-}
-)";
-
-
-static const char *sonata_genie_frag_source_horiz =
-    R"(
-#version 100
-@builtin_ext@
-@builtin@
-
-precision mediump float;
-
-varying highp vec2 uv;
-uniform mediump float progress;
-uniform mediump vec4 src_box;
-uniform mediump vec4 target_box;
-uniform int upward;
-
-void main()
-{
-    float y, sigmoid;
-    vec2 uv_squeeze;
-    float inv_w = 1.0 / (src_box.z - src_box.x);
-    float inv_h = 1.0 / (src_box.w - src_box.y);
-    float progress_pt_one = pow(clamp(progress, 0.0, 0.25) * 4.0, 2.0);
-    float progress_pt_two = pow(progress, 2.0);
-
-    uv_squeeze.x = inv_w * (uv.x - src_box.x);
-    uv_squeeze.y = inv_h * (1.0 - uv.y - src_box.y);
-
-    if (upward == 1)
-    {
-        y = 1.0 - uv.x;
-        uv_squeeze.x += progress_pt_two * (inv_w - target_box.z);
-        sigmoid = 1.0 / (1.0 + pow(2.718, -(y * (1.0 / (src_box.z - target_box.z)) * 15.0 - 10.0)));
-    } else
-    {
-        y = uv.x;
-        uv_squeeze.x -= progress_pt_two * (inv_w - target_box.x + target_box.z);
-        sigmoid = 1.0 / (1.0 + pow(2.718, -(y * (1.0 / (target_box.z - src_box.x)) * 15.0 - 10.0)));
-    }
-
-    float t = sigmoid * progress_pt_one;
-    float sy0 = mix(src_box.y, 1.0 - target_box.w, t);
-    float sy1 = mix(src_box.w, 1.0 - target_box.y, t);
-    uv_squeeze.y = (uv.y - sy1) / (sy0 - sy1);
-    uv_squeeze.y = 1.0 - uv_squeeze.y;
-
-    if (uv_squeeze.x < 0.0 || uv_squeeze.y < 0.0 ||
-        uv_squeeze.x > 1.0 || uv_squeeze.y > 1.0)
-    {
-        discard;
-    }
-
-    gl_FragColor = get_pixel(uv_squeeze);
+    gl_FragColor = get_pixel(uv) * alpha;
 }
 )";
 
@@ -195,7 +112,55 @@ class sonata_genie_transformer : public wf::scene::view_2d_transformer_t
     wf::geometry_t minimize_target;
     wf::geometry_t animation_geometry;
     sonata_genie_animation_t progression;
-    bool upward = false;
+    sonata_motion::edge_t edge = sonata_motion::edge_t::bottom;
+    bool restoring = false;                 // (its curve kept if reversed halfway)
+
+    /** The window's mesh at this frame: two triangles per cell, the
+     * screen's positions and the picture's (GL's, y up). */
+    std::vector<GLfloat> mesh_pos, mesh_uv;
+
+    void build_mesh(wf::geometry_t src, double p)
+    {
+        using namespace sonata_motion;
+        const rect_t win{(double)src.x, (double)src.y, (double)src.width, (double)src.height};
+        const rect_t slot{(double)minimize_target.x, (double)minimize_target.y,
+            (double)minimize_target.width, (double)minimize_target.height};
+        // many rows along the way to the Dock (a smooth funnel), a few across
+        // (each cell's picture is mapped flat: the sides' S stays smooth)
+        const bool across = (edge == edge_t::left) || (edge == edge_t::right);
+        const int rows = std::clamp((int)(across ? src.width : src.height) / 8, 24, 96);
+        const int cols = 12;
+        std::vector<sonata_motion::point_t> pos((rows + 1) * (cols + 1)), pic(pos.size());
+        for (int j = 0; j <= rows; j++)
+        {
+            for (int i = 0; i <= cols; i++)
+            {
+                double u = (double)i / cols, v = (double)j / rows;
+                pos[j * (cols + 1) + i] = genie_point(win, slot, edge, u, v, p);
+                pic[j * (cols + 1) + i] = picture_point(u, v, edge);
+            }
+        }
+
+        mesh_pos.clear();
+        mesh_uv.clear();
+        for (int j = 0; j < rows; j++)
+        {
+            for (int i = 0; i < cols; i++)
+            {
+                const int k[6] = {
+                    j * (cols + 1) + i, j * (cols + 1) + i + 1, (j + 1) * (cols + 1) + i + 1,
+                    j * (cols + 1) + i, (j + 1) * (cols + 1) + i + 1, (j + 1) * (cols + 1) + i,
+                };
+                for (int n : k)
+                {
+                    mesh_pos.push_back(pos[n].x);
+                    mesh_pos.push_back(pos[n].y);
+                    mesh_uv.push_back(pic[n].x);
+                    mesh_uv.push_back(1 - pic[n].y);   // (GL's pictures: y up)
+                }
+            }
+        }
+    }
 
     class simple_node_render_instance_t : public wf::scene::transformer_render_instance_t<sonata_genie_transformer>
     {
@@ -238,60 +203,11 @@ class sonata_genie_transformer : public wf::scene::view_2d_transformer_t
 
         void render(const render_instruction_t& data) override
         {
-            auto src_box  = self->get_children_bounding_box();
-            auto progress = self->progression.progress();
-            static const float vertex_data_uv[] = {
-                0.0f, 0.0f,
-                1.0f, 0.0f,
-                1.0f, 1.0f,
-                0.0f, 1.0f,
-            };
-
-            self->animation_geometry.x     = std::min(src_box.x, self->minimize_target.x);
-            self->animation_geometry.y     = std::min(src_box.y, self->minimize_target.y);
-            self->animation_geometry.width =
-                std::max(std::max(std::max(src_box.width,
-                    self->minimize_target.width),
-                    (self->minimize_target.x + self->minimize_target.width) - src_box.x),
-                    (src_box.x + src_box.width) - self->minimize_target.x);
-            self->animation_geometry.height =
-                std::max(std::max(std::max(src_box.height,
-                    self->minimize_target.height),
-                    (self->minimize_target.y + self->minimize_target.height) - src_box.y),
-                    (src_box.y + src_box.height) - self->minimize_target.y);
-
-            const float geometry_x     = (float)self->animation_geometry.x;
-            const float geometry_y     = (float)self->animation_geometry.y;
-            const float geometry_width = (float)self->animation_geometry.width;
-            const float geometry_height = (float)self->animation_geometry.height;
-
-            const float vertex_data_pos[] = {
-                geometry_x,
-                geometry_y + geometry_height,
-                geometry_x + geometry_width,
-                geometry_y + geometry_height,
-                geometry_x + geometry_width,
-                geometry_y,
-                geometry_x, geometry_y,
-            };
-
-            const glm::vec4 src_box_pos{
-                float(src_box.x - self->animation_geometry.x) / self->animation_geometry.width,
-                float(src_box.y - self->animation_geometry.y) / self->animation_geometry.height,
-                float((src_box.x - self->animation_geometry.x) + src_box.width) /
-                self->animation_geometry.width,
-                float((src_box.y - self->animation_geometry.y) + src_box.height) /
-                self->animation_geometry.height
-            };
-
-            const glm::vec4 target_box_pos{
-                float(self->minimize_target.x - self->animation_geometry.x) / self->animation_geometry.width,
-                float(self->minimize_target.y - self->animation_geometry.y) / self->animation_geometry.height,
-                float((self->minimize_target.x - self->animation_geometry.x) + self->minimize_target.width) /
-                self->animation_geometry.width,
-                float((self->minimize_target.y - self->animation_geometry.y) + self->minimize_target.height) /
-                self->animation_geometry.height
-            };
+            auto src_box = self->get_children_bounding_box();
+            // every point of the mesh lies between the window and the slot
+            self->animation_geometry = self->span(src_box);
+            const double p = sonata_motion::genie_progress(self->progression.progress(), self->restoring);
+            self->build_mesh(src_box, p);
 
             auto contents = this->get_texture(1.0);
             if (!contents)
@@ -308,20 +224,32 @@ class sonata_genie_transformer : public wf::scene::view_2d_transformer_t
                 self->program.use(src_tex.type);
                 self->program.uniformMatrix4f("matrix",
                     wf::gles::render_target_orthographic_projection(data.target));
-                self->program.attrib_pointer("position", 2, 0, vertex_data_pos);
-                self->program.attrib_pointer("uv_in", 2, 0, vertex_data_uv);
-                self->program.uniform1i("upward", self->upward);
-                self->program.uniform1f("progress", progress);
-                self->program.uniform4f("src_box", src_box_pos);
-                self->program.uniform4f("target_box", target_box_pos);
+                self->program.attrib_pointer("position", 2, 0, self->mesh_pos.data());
+                self->program.attrib_pointer("uv_in", 2, 0, self->mesh_uv.data());
+                self->program.uniform1f("alpha", sonata_motion::genie_alpha(p));
                 self->program.set_active_texture(src_tex);
+                GL_CALL(glEnable(GL_BLEND));
+                GL_CALL(glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA));   // (premultiplied: the fade too)
                 gles::for_each_scissor_rect(data.target, data.damage, [&]
                 {
-                    GL_CALL(glDrawArrays(GL_TRIANGLE_FAN, 0, 4));
+                    GL_CALL(glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(self->mesh_pos.size() / 2)));
                 });
+                self->program.deactivate();
             });
         }
     };
+
+    /** The box holding both the window (b) and the slot. */
+    wf::geometry_t span(wf::geometry_t b) const
+    {
+        const auto& t = minimize_target;
+        auto r = b;
+        r.x = std::min(b.x, t.x);
+        r.y = std::min(b.y, t.y);
+        r.width  = std::max(b.x + b.width, t.x + t.width) - r.x;
+        r.height = std::max(b.y + b.height, t.y + t.height) - r.y;
+        return r;
+    }
 
     sonata_genie_transformer(wayfire_view view, wf::animation_description_t duration,
         wf::geometry_t minimize_target, wf::geometry_t bbox) : wf::scene::view_2d_transformer_t(view)
@@ -341,61 +269,17 @@ class sonata_genie_transformer : public wf::scene::view_2d_transformer_t
             }
         }
 
-        animation_geometry.x     = std::min(bbox.x, this->minimize_target.x);
-        animation_geometry.y     = std::min(bbox.y, this->minimize_target.y);
-        animation_geometry.width =
-            std::max(std::max(std::max(bbox.width,
-                this->minimize_target.width),
-                (this->minimize_target.x + this->minimize_target.width) - bbox.x),
-                (bbox.x + bbox.width) - this->minimize_target.x);
-        animation_geometry.height =
-            std::max(std::max(std::max(bbox.height,
-                this->minimize_target.height),
-                (this->minimize_target.y + this->minimize_target.height) - bbox.y),
-                (bbox.y + bbox.height) - this->minimize_target.y);
-
-        bool horiz;
-        // auto src_box = view->get_bounding_box();
-        auto output = view->get_output();
-        auto geom   = output->get_relative_geometry();
-
-        // check which edge the target is closest to
-        double x  = this->minimize_target.x + this->minimize_target.width / 2.0;
-        double y  = this->minimize_target.y + this->minimize_target.height / 2.0;
-        double y2 = y * geom.width / geom.height;
-        if (x < y2)
+        animation_geometry = span(bbox);
+        if (auto output = view->get_output())
         {
-            // bottom left part of the screen
-            if (x < geom.width - y2)
-            {
-                // left edge
-                horiz = true;
-                this->upward = true;
-            } else
-            {
-                // bottom edge
-                horiz = false;
-                this->upward = false;
-            }
-        } else
-        {
-            // top right part of the screen
-            if (x > geom.width - y2)
-            {
-                // right edge
-                horiz = true;
-                this->upward = false;
-            } else
-            {
-                // top edge
-                horiz = false;
-                this->upward = true;
-            }
+            auto geom = output->get_relative_geometry();
+            edge = sonata_motion::dock_edge(this->minimize_target.x + this->minimize_target.width / 2.0,
+                this->minimize_target.y + this->minimize_target.height / 2.0, geom.width, geom.height);
         }
 
         wf::gles::run_in_context_if_gles([&]
         {
-            program.compile(sonata_genie_vert_source, horiz ? sonata_genie_frag_source_horiz : sonata_genie_frag_source);
+            program.compile(sonata_genie_vert_source, sonata_genie_frag_source);
         });
     }
 
@@ -413,6 +297,7 @@ class sonata_genie_transformer : public wf::scene::view_2d_transformer_t
 
     void init_animation(bool squeeze)
     {
+        restoring = !squeeze;
         if (!squeeze)
         {
             this->progression.reverse();

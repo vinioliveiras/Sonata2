@@ -72,3 +72,9 @@ shared_module('sonata-privacy', 'src/sonata-privacy.cpp',
 
 install_data('metadata/sonata-corners.xml', 'metadata/sonata-resize.xml', 'metadata/sonata-privacy.xml',
   install_dir: get_option('datadir') / 'wayfire' / 'metadata')
+
+# The window animations' curves and shapes (src/sonata-motion.hpp: the
+# genie, the open / close pop, zoom), checked without a compositor:
+#   meson test -C build motion
+test('motion', executable('motion-test', 'tests/motion-test.cpp',
+  include_directories: include_directories('src'), build_by_default: false))
