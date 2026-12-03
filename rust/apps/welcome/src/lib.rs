@@ -60,6 +60,19 @@ fn login_column() -> gtk::Box {
     col
 }
 
+/// One display's welcome: the blurred wallpaper with the login column on
+/// it. Every display has the column, as the login and lock screens do: it
+/// was drawn on the first display GTK listed only, and when that wasn't the
+/// one in front of the user (two displays), theirs showed just the blur.
+fn screen(monitor: Option<&gtk::gdk::Monitor>, tex: Option<gtk::gdk::Texture>) -> gtk::Overlay {
+    let over = gtk::Overlay::new();
+    over.set_child(Some(&loginui::Backdrop::new(tex, 0.18, 64.0)));
+    let col = login_column();
+    loginui::lift(&col, monitor);
+    over.add_overlay(&col);
+    over
+}
+
 struct Welcome {
     app: adw::Application,
     names: Vec<String>,
@@ -83,10 +96,10 @@ impl Welcome {
         let tex = loginui::wallpaper_texture(0);
         let mons = layer::monitors();
         if mons.is_empty() {
-            w.window(None, tex.clone(), true);
+            w.window(None, tex.clone());
         }
-        for (i, m) in mons.iter().enumerate() {
-            w.window(Some(m), tex.clone(), i == 0);
+        for m in &mons {
+            w.window(Some(m), tex.clone());
         }
         let weak = Rc::downgrade(&w);
         glib::timeout_add_local(Duration::from_millis(120), move || match weak.upgrade() {
@@ -96,16 +109,9 @@ impl Welcome {
         w
     }
 
-    fn window(&self, monitor: Option<&gtk::gdk::Monitor>, tex: Option<gtk::gdk::Texture>, primary: bool) {
+    fn window(&self, monitor: Option<&gtk::gdk::Monitor>, tex: Option<gtk::gdk::Texture>) {
         let win = gtk::Window::builder().application(&self.app).decorated(false).css_classes(["sonata-lock"]).build();
-        let over = gtk::Overlay::new();
-        over.set_child(Some(&loginui::Backdrop::new(tex, 0.18, 64.0)));
-        if primary {
-            let col = login_column();
-            loginui::lift(&col, monitor);
-            over.add_overlay(&col);
-        }
-        win.set_child(Some(&over));
+        win.set_child(Some(&screen(monitor, tex)));
         if layer::overlay_fullscreen(&win, "sonata2-welcome") {
             if let Some(m) = monitor {
                 layer::set_monitor(&win, m);
@@ -189,6 +195,40 @@ pub fn run(args: &[String]) -> glib::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After logging in with two displays, the welcome screen was only the
+    /// blurred wallpaper: the picture, name and spinner were drawn on the
+    /// first display GTK listed, not necessarily the one being looked at.
+    #[test]
+    fn test_welcome_screen_showed_only_the_blur() {
+        if gtk::init().is_err() {
+            return; // (no display)
+        }
+        sonata_ui::setup();
+        let names = |w: &gtk::Widget| {
+            let mut found = Vec::new();
+            let mut stack = vec![w.clone()];
+            while let Some(x) = stack.pop() {
+                for class in ["lk-name", "gr-spinner"] {
+                    if x.has_css_class(class) {
+                        found.push(class);
+                    }
+                }
+                let mut c = x.first_child();
+                while let Some(ch) = c {
+                    c = ch.next_sibling();
+                    stack.push(ch);
+                }
+            }
+            found
+        };
+        let mut shown = vec![screen(None, None)];
+        shown.extend(layer::monitors().iter().map(|m| screen(Some(m), None)));
+        for over in &shown {
+            let found = names(over.upcast_ref());
+            assert!(found.contains(&"lk-name") && found.contains(&"gr-spinner"), "a display without the column: {found:?}");
+        }
+    }
 
     #[test]
     fn leaves_once_the_shell_is_up_or_too_late() {
