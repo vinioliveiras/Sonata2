@@ -13,9 +13,9 @@ pub const BUTTON_SIZE_RANGE: (i64, i64) = (10, 20);
 /// tokens.FRAME's values (tokens.json "frame").
 pub const DOT: i64 = 12;
 pub const DOT_GAP: i64 = 8;
-pub const DOT_LEFT: f64 = 13.0;
-pub const DOT_TOP: f64 = 14.0;
-pub const RADIUS: i64 = 10;
+pub const DOT_LEFT: f64 = 18.0;
+pub const DOT_TOP: f64 = 19.0;
+pub const RADIUS: i64 = 20;
 pub const TITLE_FONT: &str = "Inter Variable Semi-Bold 10";
 
 pub fn tl_color(name: &str) -> &'static str {
@@ -117,12 +117,12 @@ mod tests {
     #[test]
     fn frame_follows_the_users_side_order_size_and_radius() {
         let f = frame_from(&Map::new());
-        assert_eq!((f.dot, f.dot_gap, f.dot_left, f.buttons_side.as_str()), (12, 8, 13.0, "left"));
+        assert_eq!((f.dot, f.dot_gap, f.dot_left, f.buttons_side.as_str()), (12, 8, 18.0, "left"));
         assert_eq!(button_layout(&f), "close,minimize,maximize:");
         let cfg = json!({"buttons_side": "right", "buttons_order": ["minimize", "close", "maximize"], "button_size": 16, "radius": {"window": 14}});
         let f = frame_from(cfg.as_object().unwrap());
         assert_eq!(button_layout(&f), ":maximize,close,minimize");
-        assert_eq!((f.dot, f.dot_gap, f.dot_left, f.dot_top), (16, 11, 17.0, 18.0));
+        assert_eq!((f.dot, f.dot_gap, f.dot_left, f.dot_top), (16, 11, 20.0, 21.0));
         assert_eq!(buttons_order(Some(&json!(["close", "close", "maximize"]))), BUTTONS);
         assert_eq!(button_size(json!({"button_size": 99}).as_object().unwrap()), 20);
     }

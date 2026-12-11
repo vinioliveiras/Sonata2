@@ -1,0 +1,237 @@
+Sonata: Liquid Glass (macOS Golden Gate). The glass bends what is behind it
+near its edges, splits its colours a little there and catches the light,
+brightest where the edge faces the top left or turns away from it. Each view's
+own picture says where its glass is: a point is glass where the view is at
+least as opaque as the glass (alpha_threshold; shadows are not), and how much
+of the glass is around it on two rings says how near the edge it is and which
+way is out. Off unless blur/liquid_glass is on (Sonata sets it: Settings >
+Appearance > Liquid Glass); a Wayfire without these options in its blur.xml
+keeps the plain frosted glass, and changing one repaints at once.
+
+diff --git a/metadata/blur.xml b/metadata/blur.xml
+index 3df35188..daee0631 100644
+--- a/metadata/blur.xml
++++ b/metadata/blur.xml
+@@ -52,6 +52,40 @@
+ 			<min>0.01</min>
+ 			<max>1.0</max>
+ 		</option>
++		<!-- Sonata's Liquid Glass -->
++		<option name="liquid_glass" type="bool">
++			<_short>Liquid Glass</_short>
++			<_long>The glass bends what is behind it near its edges, with a little colour fringe and a rim of light.</_long>
++			<default>false</default>
++		</option>
++		<option name="liquid_refraction" type="double">
++			<_short>Liquid Glass refraction</_short>
++			<_long>How far the edge bends what is behind it, as a share of the edge's width.</_long>
++			<default>0.6</default>
++			<min>0.0</min>
++			<max>1.0</max>
++		</option>
++		<option name="liquid_dispersion" type="double">
++			<_short>Liquid Glass dispersion</_short>
++			<_long>How much the edge splits colours.</_long>
++			<default>0.5</default>
++			<min>0.0</min>
++			<max>1.0</max>
++		</option>
++		<option name="liquid_rim" type="double">
++			<_short>Liquid Glass rim</_short>
++			<_long>How bright the light along the edge is.</_long>
++			<default>0.5</default>
++			<min>0.0</min>
++			<max>1.0</max>
++		</option>
++		<option name="liquid_band" type="int">
++			<_short>Liquid Glass edge width</_short>
++			<_long>How wide the bending edge is, in pixels.</_long>
++			<default>16</default>
++			<min>2</min>
++			<max>64</max>
++		</option>
+ 		<option name="alpha_exponent" type="double">
+ 			<_short>Blur alpha exponent</_short>
+ 			<_long>Controls the curve of the blur transition below the alpha threshold. Lower values strengthen blur at low opacity, while higher values weaken it.</_long>
+diff --git a/plugins/blur/blur-base.cpp b/plugins/blur/blur-base.cpp
+index 1d84934e..8f9954e4 100644
+--- a/plugins/blur/blur-base.cpp
++++ b/plugins/blur/blur-base.cpp
+@@ -8,6 +8,8 @@
+ #include <wayfire/output.hpp>
+ #include <wayfire/workspace-set.hpp>
+ #include <wayfire/util/log.hpp>
++#include <wayfire/config/config-manager.hpp>
++#include <wayfire/config/option.hpp>
+ 
+ static const char *blur_blend_vertex_shader =
+     R"(
+@@ -39,6 +41,14 @@ uniform float sat;
+ uniform float alpha_threshold;
+ uniform float alpha_exponent;
+ uniform sampler2D bg_texture;
++/* Sonata's Liquid Glass (blur/liquid_*): the glass bends what is behind it
++ * near its edges, splits its colours a little there and catches the light */
++uniform mat4 background_uv_matrix;
++uniform float liquid;
++uniform float refraction;
++uniform float dispersion;
++uniform float rim;
++uniform vec2 band;
+ 
+ varying highp vec2 uvpos[2];
+ 
+@@ -50,16 +60,94 @@ vec3 saturation(vec3 rgb, float adjustment)
+     return mix(intensity, rgb, adjustment);
+ }
+ 
++/* 1 where the view is glass: its own picture, at least as opaque as the
++ * glass (a shadow is not), inside its texture */
++float glass_at(vec2 uv)
++{
++    vec2 o = step(vec2(0.0), uv) * step(uv, vec2(1.0));
++    return o.x * o.y * step(alpha_threshold * 0.9, get_pixel(uv).a);
++}
++
++/* the blurred background, `d` (the view's uv) away from here */
++vec4 background(vec2 d)
++{
++    return texture2D(bg_texture, uvpos[1] + (background_uv_matrix * vec4(d, 0.0, 0.0)).xy);
++}
++
+ void main()
+ {
+-    vec4 bp = texture2D(bg_texture, uvpos[1]);
+-    bp = vec4(saturation(bp.rgb, sat), bp.a);
+     vec4 wp = get_pixel(uvpos[0]);
+     float blur_alpha = clamp(wp.a / alpha_threshold, 0.0, 1.0);
+-    vec4 c = pow(blur_alpha, alpha_exponent) * bp;
++    vec4 bp;
++    vec3 light = vec3(0.0);
++    if (liquid > 0.5 && blur_alpha > 0.0)
++    {
++        /* how near the edge, and which way is out: the glass around this
++         * point, on two rings a band and half a band wide */
++        float n = 0.0;
++        vec2 g  = vec2(0.0);
++        for (int i = 0; i < 8; i++)
++        {
++            float t  = float(i) * 0.7853982;
++            vec2 dir = vec2(cos(t), sin(t));
++            for (int k = 1; k <= 2; k++)
++            {
++                float m = glass_at(uvpos[0] + dir * band * (0.5 * float(k)));
++                n += m;
++                g += dir * m;
++            }
++        }
++
++        float edge = clamp(2.0 * (1.0 - n / 16.0), 0.0, 1.0);    /* 0 inside, 1 on the edge */
++        vec2 out_dir = length(g) > 0.001 ? -normalize(g) : vec2(0.0);
++        /* a lens: at the edge it shows what is further in */
++        vec2 d = -out_dir * band * refraction * edge * edge * edge;
++        float spread = 0.35 * dispersion;
++        bp = background(d);
++        bp.r = background(d * (1.0 + spread)).r;
++        bp.b = background(d * (1.0 - spread)).b;
++        /* brightest where the edge faces the light (top left) or turns
++         * away from it (bottom right), as on a rounded pane */
++        float face = abs(dot(out_dir, normalize(vec2(-1.0, 1.0))));
++        light = vec3(rim * pow(edge, 6.0) * (0.15 + 0.85 * face * face * face));
++    } else
++    {
++        bp = texture2D(bg_texture, uvpos[1]);
++    }
++
++    bp = vec4(saturation(bp.rgb, sat), bp.a);
++    vec4 c = pow(blur_alpha, alpha_exponent) * (bp + vec4(light, 0.0));
+     gl_FragColor = wp + (1.0 - wp.a) * c;
+ })";
+ 
++/* Sonata's Liquid Glass options, read as they are now; a Wayfire without
++ * them (another blur.xml) keeps the plain frosted glass */
++static double liquid_option(const char *name, double fallback)
++{
++    auto opt = wf::get_core().config->get_option(std::string("blur/") + name);
++    if (!opt)
++    {
++        return fallback;
++    }
++
++    if (auto b = std::dynamic_pointer_cast<wf::config::option_t<bool>>(opt))
++    {
++        return b->get_value() ? 1.0 : 0.0;
++    }
++
++    if (auto d = std::dynamic_pointer_cast<wf::config::option_t<double>>(opt))
++    {
++        return d->get_value();
++    }
++
++    if (auto i = std::dynamic_pointer_cast<wf::config::option_t<int>>(opt))
++    {
++        return i->get_value();
++    }
++
++    return fallback;
++}
++
+ wf_blur_base::wf_blur_base(std::string name)
+ {
+     this->algorithm_name = name;
+@@ -81,6 +169,15 @@ wf_blur_base::wf_blur_base(std::string name)
+     this->offset_opt.set_callback(options_changed);
+     this->degrade_opt.set_callback(options_changed);
+     this->iterations_opt.set_callback(options_changed);
++    /* Sonata's Liquid Glass: repainted as soon as one of its options changes */
++    for (const char *name : {"liquid_glass", "liquid_refraction", "liquid_dispersion", "liquid_rim", "liquid_band"})
++    {
++        if (auto opt = wf::get_core().config->get_option(std::string("blur/") + name))
++        {
++            opt->add_updated_handler(&options_changed);
++            liquid_options.push_back(opt);
++        }
++    }
+ 
+     wf::gles::run_in_context_if_gles([&]
+     {
+@@ -90,6 +187,11 @@ wf_blur_base::wf_blur_base(std::string name)
+ 
+ wf_blur_base::~wf_blur_base()
+ {
++    for (auto& opt : liquid_options)
++    {
++        opt->rem_updated_handler(&options_changed);
++    }
++
+     wf::gles::run_in_context_if_gles([&]
+     {
+         program[0].free_resources();
+@@ -311,6 +413,14 @@ void wf_blur_base::render(wf::gles_texture_t src_tex, wf::geometry_t src_box, co
+     blend_program.uniform1f("sat", saturation_opt);
+     blend_program.uniform1f("alpha_threshold", alpha_threshold_opt);
+     blend_program.uniform1f("alpha_exponent", alpha_exponent_opt);
++    blend_program.uniform1f("liquid", liquid_option("liquid_glass", 0.0));
++    blend_program.uniform1f("refraction", liquid_option("liquid_refraction", 0.6));
++    blend_program.uniform1f("dispersion", liquid_option("liquid_dispersion", 0.5));
++    blend_program.uniform1f("rim", liquid_option("liquid_rim", 0.5));
++    /* the edge's width in logical pixels, as the view's uv */
++    const float band_px = liquid_option("liquid_band", 16);
++    blend_program.uniform2f("band", band_px / std::max(1.0, (double)src_box.width),
++        band_px / std::max(1.0, (double)src_box.height));
+ 
+     blend_program.set_active_texture(src_tex);
+     GL_CALL(glActiveTexture(GL_TEXTURE0 + 1));
+diff --git a/plugins/blur/blur.hpp b/plugins/blur/blur.hpp
+index 8da3bf66..7b625de6 100644
+--- a/plugins/blur/blur.hpp
++++ b/plugins/blur/blur.hpp
+@@ -112,6 +112,8 @@ class wf_blur_base
+     wf::option_wrapper_t<double> offset_opt;
+     wf::option_wrapper_t<int> degrade_opt, iterations_opt;
+     wf::config::option_base_t::updated_callback_t options_changed;
++    /* Sonata's Liquid Glass options (blur/liquid_*), when this Wayfire has them */
++    std::vector<std::shared_ptr<wf::config::option_base_t>> liquid_options;
+ 
+     /* renders the in texture to the out framebuffer.
+      * assumes a properly bound and initialized GL program */

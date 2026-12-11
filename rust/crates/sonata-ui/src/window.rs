@@ -669,11 +669,11 @@ mod tests {
     #[test]
     fn test_top_left_corner_hits_close() {
         let r = reach_of(&frame(json!({})));
-        assert_eq!(r, Reach { top: 8.0, edge: 7.0, gap: 4.0, below: 4.0 });
+        assert_eq!(r, Reach { top: 13.0, edge: 12.0, gap: 4.0, below: 4.0 });
         let (w, h) = (12.0, 12.0);
         // the window's corner, from the outermost dot (left)
-        assert!(light_contains(r, Some("left"), w, h, None, -7.0, -8.0));
-        assert!(!light_contains(r, Some("left"), w, h, None, -7.5, 0.0));
+        assert!(light_contains(r, Some("left"), w, h, None, -12.0, -13.0));
+        assert!(!light_contains(r, Some("left"), w, h, None, -12.5, 0.0));
         // a middle dot: only half a gap each side
         assert!(!light_contains(r, None, w, h, None, -5.0, 0.0));
         assert!(light_contains(r, None, w, h, None, w + 3.9, h + 3.9));
@@ -689,8 +689,11 @@ mod tests {
     #[test]
     fn test_reach_follows_button_size() {
         let r = reach_of(&frame(json!({"button_size": 16, "radius": {"window": 14}})));
-        // dot_left 17 - 8: the same room from the edge plus the rounder corner's 2
-        assert_eq!((r.edge, r.top), (9.0, 10.0));
+        // dot_left 20 - 8: the same room from the edge (a corner under the
+        // theme's 20 moves nothing)
+        assert_eq!((r.edge, r.top), (12.0, 13.0));
+        let r = reach_of(&frame(json!({"radius": {"window": 24}})));
+        assert_eq!((r.edge, r.top), (14.0, 15.0)); // the rounder corner's 2
     }
 
     /// A first size picked on 1080p opened under the menu bar and the Dock

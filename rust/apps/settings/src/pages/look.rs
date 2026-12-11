@@ -425,6 +425,13 @@ fn set_steam_theme(ctx: &Ctx, on: bool) {
     ctx.toast(&tr!("Steam shows it the next time it opens"));
 }
 
+/// Liquid Glass on every glass part: Wayfire's blur takes it at once.
+fn set_liquid_glass(ctx: &Ctx, on: bool) {
+    ctx.save("appearance", "liquid_glass", json!(on));
+    let d = dark();
+    kit::run_async(move || titlebars::apply_colors(d), |_| {});
+}
+
 /// Title bars of every window: the glass, or opaque (the default).
 fn set_glass_titlebars(ctx: &Ctx, on: bool) {
     ctx.save("appearance", "glass_titlebars", json!(on));
@@ -745,6 +752,9 @@ fn glass_group(ctx: &Ctx) -> adw::PreferencesGroup {
     let reduce = b(&app, "reduce_transparency", false);
     let desc = tr!("Frosted, see-through backgrounds. Off: solid.") + &(if reduce { " ".to_string() + &tr!("Accessibility > Reduce transparency is on: everything is solid now.") } else { " ".into() });
     let g = group(&tr!("Glass & Transparency"), &desc);
+    let w = Rc::downgrade(ctx);
+    g.add(&switch_row(&tr!("Liquid Glass"), b(&app, "liquid_glass", true), move |on| with(&w, |ctx| set_liquid_glass(ctx, on)),
+        &tr!("Glass bends what is behind it at its edges and catches the light")));
     let lk = look(ctx);
     lk.glass_sliders.borrow_mut().clear();
     for (item, title, sub) in GLASS_TITLES {
@@ -836,7 +846,7 @@ fn set_glass(ctx: &Ctx, item: &'static str, on: Option<bool>, alpha: Option<f64>
 
 // -- corners (tokens.user_radii) ---------------------------------------------------------------------
 /// (key, the theme's, (lowest, highest))
-pub const RADII: [(&str, i64, (i64, i64)); 3] = [("window", frame::RADIUS, (0, 24)), ("dock", 18, (0, 32)), ("menu", 7, (0, 16))];
+pub const RADII: [(&str, i64, (i64, i64)); 3] = [("window", frame::RADIUS, (0, 24)), ("dock", 24, (0, 32)), ("menu", 12, (0, 16))];
 
 /// The radii in effect: appearance.json's, else the theme's (the window's:
 /// FRAME's while not picked).
