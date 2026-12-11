@@ -254,10 +254,10 @@ pub const BUTTON_KEYS: [&str; 6] = ["button_layout", "button_order", "left_butto
 // tokens.FRAME's values the title bars Wayfire draws take (sonata-ui's
 // tokens.json "frame"; a test keeps them equal). Here, not from sonata-ui:
 // this crate has no GTK, and the login step must not start any.
-const FRAME_RADIUS: i64 = 10;
+const FRAME_RADIUS: i64 = 20;
 const FRAME_DOT: i64 = 12;
 const FRAME_DOT_GAP: i64 = 8;
-const FRAME_DOT_LEFT: f64 = 13.0;
+const FRAME_DOT_LEFT: f64 = 18.0;
 const FRAME_BUTTONS: [&str; 3] = ["close", "minimize", "maximize"];
 const FRAME_SHADOW_RADIUS: i64 = 3;
 const FRAME_SHADOW_COLOR: &str = "#0000001f";
@@ -875,10 +875,10 @@ binding_screenshot = KEY_LEFT
     fn test_old_right_offset_cut_the_close_button() {
         let f = frame_with(r#"{"buttons_side": "right"}"#);
         let base = login_frame_step("[pixdecor]\n", &f, "/s");
-        assert!(base.contains("right_button_x_offset = -7\n"), "{base}");
+        assert!(base.contains("right_button_x_offset = -12\n"), "{base}");
         let over = "[pixdecor]\nright_button_x_offset = 7\nbutton_layout = close:\ntitle_font = Mine 11\n[decoration]\nbutton_order = close\n";
         let out = apply_overrides(&base, over);
-        assert!(out.contains("right_button_x_offset = -7\n") && out.contains("button_layout = :maximize,minimize,close\n"));
+        assert!(out.contains("right_button_x_offset = -12\n") && out.contains("button_layout = :maximize,minimize,close\n"));
         assert!(out.contains("button_order = maximize minimize close\n"), "{out}");
         assert!(out.contains("title_font = Mine 11\n"), "other options of the user's still win");
     }
@@ -922,16 +922,18 @@ binding_screenshot = KEY_LEFT
         let o = |f: &LoginFrame| frame_options(f).into_iter().map(|(s, k, v)| (format!("{s}/{k}"), v)).collect::<std::collections::HashMap<_, _>>();
         let l = o(&left());
         assert_eq!(l["pixdecor/button_layout"], "close,minimize,maximize:");
-        assert_eq!(l["pixdecor/left_button_x_offset"], "7");
+        assert_eq!(l["pixdecor/left_button_x_offset"], "12");
         assert_eq!(l["pixdecor/shadow_color"], "\\#0000001f");
         assert_eq!(l["decoration/button_order"], "minimize maximize close");
-        // radius 11: the inset is 7.5, rounded half to even as Python does
-        let r11 = o(&frame_with(r#"{"radius": {"window": 11}}"#));
-        assert_eq!((r11["pixdecor/rounded_corner_radius"].as_str(), r11["pixdecor/left_button_x_offset"].as_str()), ("11", "8"));
-        let r13 = o(&frame_with(r#"{"radius": {"window": 13}}"#));
-        assert_eq!(r13["pixdecor/left_button_x_offset"], "8");
+        // radius 21: the inset is 12.5, rounded half to even as Python does
+        let r21 = o(&frame_with(r#"{"radius": {"window": 21}}"#));
+        assert_eq!((r21["pixdecor/rounded_corner_radius"].as_str(), r21["pixdecor/left_button_x_offset"].as_str()), ("21", "12"));
+        let r23 = o(&frame_with(r#"{"radius": {"window": 23}}"#));
+        assert_eq!(r23["pixdecor/left_button_x_offset"], "14");
+        // a corner under the theme's moves nothing in
+        assert_eq!(o(&frame_with(r#"{"radius": {"window": 11}}"#))["pixdecor/left_button_x_offset"], "12");
         let big = o(&frame_with(r#"{"button_size": 16, "buttons_side": "right", "buttons_order": ["minimize", "close", "maximize"]}"#));
-        assert_eq!((big["pixdecor/right_button_spacing"].as_str(), big["pixdecor/right_button_x_offset"].as_str()), ("11", "-7"));
+        assert_eq!((big["pixdecor/right_button_spacing"].as_str(), big["pixdecor/right_button_x_offset"].as_str()), ("11", "-12"));
         assert_eq!(big["pixdecor/button_layout"], ":maximize,close,minimize");
     }
 

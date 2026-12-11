@@ -23,8 +23,8 @@ pub const WALL_PREVIEW_PX: i32 = 1280;
 /// tokens.BACKGROUNDS (not exported to tokens.json yet): Appearance's
 /// background dots, (name msgid, colour) per mode.
 pub const BACKGROUNDS: [(&str, [(&str, &str); 8]); 2] = [
-    ("light", [(sonata_i18n::n_!("Default"), "#ececec"), (sonata_i18n::n_!("Paper"), "#f5f3ee"), (sonata_i18n::n_!("Sand"), "#efe8dc"), (sonata_i18n::n_!("Mist"), "#e4e9f0"), (sonata_i18n::n_!("Mint"), "#e3eee7"), (sonata_i18n::n_!("Rose"), "#f1e5e8"), (sonata_i18n::n_!("Lavender"), "#e9e5f2"), (sonata_i18n::n_!("Butter"), "#f2eedb")]),
-    ("dark", [(sonata_i18n::n_!("Default"), "#18181a"), (sonata_i18n::n_!("Black"), "#0b0b0c"), (sonata_i18n::n_!("Graphite"), "#26262a"), (sonata_i18n::n_!("Navy"), "#121826"), (sonata_i18n::n_!("Forest"), "#121c16"), (sonata_i18n::n_!("Plum"), "#1d1420"), (sonata_i18n::n_!("Espresso"), "#1f1915"), (sonata_i18n::n_!("Teal"), "#0f1e1f")]),
+    ("light", [(sonata_i18n::n_!("Default"), "#f2f2f5"), (sonata_i18n::n_!("Paper"), "#f5f3ee"), (sonata_i18n::n_!("Sand"), "#efe8dc"), (sonata_i18n::n_!("Mist"), "#e4e9f0"), (sonata_i18n::n_!("Mint"), "#e3eee7"), (sonata_i18n::n_!("Rose"), "#f1e5e8"), (sonata_i18n::n_!("Lavender"), "#e9e5f2"), (sonata_i18n::n_!("Butter"), "#f2eedb")]),
+    ("dark", [(sonata_i18n::n_!("Default"), "#1c1c1e"), (sonata_i18n::n_!("Black"), "#0b0b0c"), (sonata_i18n::n_!("Graphite"), "#26262a"), (sonata_i18n::n_!("Navy"), "#121826"), (sonata_i18n::n_!("Forest"), "#121c16"), (sonata_i18n::n_!("Plum"), "#1d1420"), (sonata_i18n::n_!("Espresso"), "#1f1915"), (sonata_i18n::n_!("Teal"), "#0f1e1f")]),
 ];
 
 /// tokens.ACCENTS' swatches (light, dark): Appearance's accent dots.

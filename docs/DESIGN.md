@@ -1,6 +1,8 @@
 # Sonata design system
 
-Reference: macOS Big Sur/Monterey (Apple HIG) -- never Liquid Glass.
+Reference: macOS Golden Gate (macOS 27, Apple HIG) with Liquid Glass: round
+windows and capsule controls, glass that bends at its edges. Launchpad keeps
+its own look. WacOS's look is a reference too, never its code (its licence).
 Code: the `sonata-ui` crate ([`rust/crates/sonata-ui/`](../rust/crates/sonata-ui)).
 Gallery: `sonata2 gallery [--dark]`.
 
@@ -57,11 +59,12 @@ sources now (the module keys keep the Python file names, e.g.
 | Materials | `menu_bg`, `window_bg`, `control_bg`, `control_pressed`, `control_off`, `knob`, `glass_tint` (blurred by the compositor), `solid_tint` (no blur), `indicator`, `tl_disabled` |
 | Shadows | `shadow_menu`, `shadow_label`, `shadow_plate`, `shadow_control`, `shadow_knob` |
 | Type | `font` (SF Pro Text -> Inter), `font_display`, `text_small` 11, `text_body` 13, `text_title` 15 |
-| Radii | `r_button` 5, `r_label` 6, `r_menu` 7, `r_menu_row` 4, `r_window` 10, `r_dialog` 12, `r_plate` 18 |
-| Sizes | `control_h` 22, `switch_w` 32, `switch_h` 18, `menu_min_w` 190 |
+| Radii | `r_button` 12 (a capsule at `control_h`), `r_field` 8, `r_card` 12, `r_label` 10, `r_menu` 12, `r_menu_row` 8, `r_window` 20, `r_dialog` 20, `r_plate` 24 |
+| Sizes | `control_h` 24, `switch_w` 38, `switch_h` 22, `switch_knob` 18, `menu_min_w` 190 |
+| Cards | `card_bg`, `card_selected`: a toolbar's capsules and grouped rows over the content |
 | Motion | `t_press` 80 ms, `t_fast` 150 ms, `t_standard` 250 ms |
 | Spacing (layout code) | `SPACE`: xxs 2, xs 4, s 6, m 8, l 12, xl 16, xxl 20 |
-| Window frame | `FRAME`: corners + shadow (`radius` 10, `shadow_radius`, `shadow_color`), buttons (`buttons` order from the edge inwards, `buttons_side` left/right -- both the user's in `frame()`, `dot` 12, `dot_gap` 8, `dot_left` 13, `dot_top` 14), title (`title_h` 52, `title_align`, `title_font`), Wayfire's own bars (`fallback_title_h`, `fallback_font`); `TL_COLORS`. `r_window`, `button_layout()` and the GSettings button layout / title font follow it |
+| Window frame | `FRAME`: corners + shadow (`radius` 20, `shadow_radius`, `shadow_color`), buttons (`buttons` order from the edge inwards, `buttons_side` left/right -- both the user's in `frame()`, `dot` 12, `dot_gap` 8, `dot_left` 18, `dot_top` 19), title (`title_h` 52, `title_align`, `title_font`), Wayfire's own bars (`fallback_title_h`, `fallback_font`); `TL_COLORS`. `r_window`, `button_layout()` and the GSettings button layout / title font follow it |
 
 **Window frame: one place.** Change `frame` in tokens.json and every window
 follows: Sonata's own (`sonata_ui::window`), the title bars Wayfire draws (pixdecor,

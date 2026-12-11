@@ -388,6 +388,15 @@ fn reduce_transparency(appearance: &Map<String, Value>) -> bool {
     crate::util::truthy(appearance.get("reduce_transparency"))
 }
 
+/// Liquid Glass (Settings > Appearance, appearance.json "liquid_glass", on
+/// unless turned off): every glass part bends what is behind it at its
+/// edges, with a colour fringe and a rim of light -- the shader Sonata's
+/// Wayfire adds to its blur (wayfire-plugin/wayfire-liquid-glass.patch; a
+/// Wayfire without it ignores the option). Never with Reduce transparency.
+pub fn liquid_glass(appearance: &Map<String, Value>) -> bool {
+    appearance.get("liquid_glass").map(|v| crate::util::truthy(Some(v))).unwrap_or(true) && !reduce_transparency(appearance)
+}
+
 /// Glass title bars wanted and possible (not with Reduce transparency).
 pub fn glass_bars() -> bool {
     let a = frame::appearance();
@@ -418,6 +427,7 @@ pub fn color_options(dark: bool, glass: bool, appearance: &Map<String, Value>, p
     out.push(("blur", "blur_by_default", rule));
     out.push(("blur", "kawase_offset", format!("{}", blur_offset(blur_strength(appearance))))); // one strength for all
     out.push(("blur", "alpha_threshold", format!("{}", blur_threshold(parts, &t)))); // see-through parts stay frosted
+    out.push(("blur", "liquid_glass", liquid_glass(appearance).to_string()));
     out.push(("sonata-corners", "outline", format!("\\{}", frame::wayfire_color(&get(&t, "window_outline"), false))));
     // the window's background while it's resized without its contents (sonata-resize):
     // the windows' glass when it is on (Vini: frosted like the rest), else solid
@@ -584,8 +594,20 @@ mod tests {
         assert_eq!(blur_rule(&p(&["windows"])), format!("(app_id contains \"sonata2.\") & !({NEVER_BLUR})"));
         assert_eq!(blur_rule(&p(&["dock"])), "app_id is \"sonata2-dock\" | type is \"unmanaged\"");
         let t = sonata_ui::tokens::palette(false);
-        assert_eq!(blur_threshold(&p(&["dock"]), &t), 0.43); // light glass is under 0.5
+        assert_eq!(blur_threshold(&p(&["dock"]), &t), 0.38); // light glass is under 0.5
         assert_eq!(blur_threshold(&p(&[]), &t), 0.5);
+    }
+
+    /// Liquid Glass is on unless turned off, and never with Reduce transparency.
+    #[test]
+    fn test_liquid_glass_follows_its_switch_and_reduce_transparency() {
+        let a = |v: serde_json::Value| v.as_object().unwrap().clone();
+        assert!(liquid_glass(&Map::new()));
+        assert!(!liquid_glass(&a(serde_json::json!({"liquid_glass": false}))));
+        assert!(!liquid_glass(&a(serde_json::json!({"reduce_transparency": true}))));
+        let opts = color_options(false, false, &a(serde_json::json!({"liquid_glass": false})), &all_on());
+        assert!(opts.contains(&("blur", "liquid_glass", "false".to_string())));
+        assert!(color_options(false, false, &Map::new(), &all_on()).contains(&("blur", "liquid_glass", "true".to_string())));
     }
 
     fn all_on() -> Vec<(&'static str, sonata_ui::glass::Part)> {

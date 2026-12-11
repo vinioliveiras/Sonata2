@@ -109,7 +109,7 @@ const KEYWORDS: [(&str, &str); 31] = [
     ("privacy", "security lock screen location trash"),
     ("sharing", "file sharing remote"),
     ("accessibility", "zoom contrast reduce transparency motion graphics gpu hardware acceleration renderer"),
-    ("appearance", "app icons regenerate frame generated dark light mode accent color theme icons font glass transparency translucent blur frosted title bars corners radius"),
+    ("appearance", "app icons regenerate frame generated dark light mode accent color theme icons font glass liquid transparency translucent blur frosted title bars corners radius"),
     ("dock", "magnification size position autohide recent apps displays indicators bounce edge"),
     ("desktop", "windows minimize genie scale resize resizing window contents title bar double-click zoom quit close background last window desktop icons sort name kind date"),
     ("controlcenter", "control center modules controls layout add remove reset cpu gpu memory network fps temperature video memory vram mixer"),

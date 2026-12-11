@@ -2,21 +2,20 @@ diff --git a/plugins/animate/squeezimize.hpp b/plugins/animate/squeezimize.hpp
 index 7657a425..447df271 100644
 --- a/plugins/animate/squeezimize.hpp
 +++ b/plugins/animate/squeezimize.hpp
-@@ -282,7 +282,13 @@ class squeezimize_transformer : public wf::scene::view_2d_transformer_t
-                 self->animation_geometry.height
-             };
+@@ -228,6 +228,13 @@ class squeezimize_transformer : public wf::scene::view_2d_transformer_t
  
--            auto src_tex = wf::gles_texture_t{this->get_texture(1.0)};
-+            auto contents = this->get_texture(1.0);
-+            if (!contents)
+         void render(const render_instruction_t& data) override
+         {
++            // At the top, where Wayfire's Vulkan port (669bbe36) left the
++            // lines the same: the GLES and Vulkan paths below both need it
++            if (!this->get_texture(1.0))
 +            {
 +                return; // no buffer this frame (out of GPU memory)
 +            }
 +
-+            auto src_tex = wf::gles_texture_t{contents};
-             data.pass->custom_gles_subpass(data.target, [&]
-             {
-                 self->program.use(wf::TEXTURE_TYPE_RGBA);
+             auto src_box  = self->get_children_bounding_box();
+             auto progress = self->progression.progress();
+             static const float vertex_data_uv[] = {
 diff --git a/plugins/animate/unmapped-view-node.hpp b/plugins/animate/unmapped-view-node.hpp
 index 3ae9968a..ff3a4b0f 100644
 --- a/plugins/animate/unmapped-view-node.hpp
