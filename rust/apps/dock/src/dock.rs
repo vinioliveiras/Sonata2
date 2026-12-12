@@ -96,7 +96,7 @@ const SETTLE_LAYOUT: Duration = Duration::from_millis(50);
 // Icons have a transparent margin inside their box (1/12 of the size), so
 // the gap between icon and dot is shortened by that margin.
 pub const PAD_TOP: i64 = 5;
-pub const PAD_SIDE: f64 = 4.0;
+pub const PAD_SIDE: f64 = 7.0; // 4 at Big Sur's 18 px plate, + half the 6 px rounder Golden Gate corner
 pub const TILE_PAD: i64 = 2;
 pub const DOT: i64 = 4;
 pub const DOT_GAP: i64 = 4;
@@ -115,7 +115,7 @@ pub const PACKAGE_LOCKS: [&str; 1] = ["/var/lib/pacman/db.lck"];
 pub const BRING_MS: u64 = 120;
 /// the apps of the last session, once the session has settled
 pub const REOPEN_AFTER_MS: u64 = 3500;
-pub const RADIUS_DEFAULT: f64 = 18.0;
+pub const RADIUS_DEFAULT: f64 = 24.0; // the theme's plate (tokens: RADIUS_DEFAULTS "dock")
 
 // -- pure logic ------------------------------------------------------------------------------
 

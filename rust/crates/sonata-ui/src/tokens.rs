@@ -69,7 +69,7 @@ pub fn user_palette(dark: bool, cfg: &Map<String, Value>) -> Values {
 // -- corner radii (Settings > Appearance > Corners; appearance.json "radius") ----------------
 /// Windows (their title bars too), the Dock's plate, menus and panels.
 /// Small parts follow their group's ratio (tokens.RADIUS_DEFAULTS).
-pub const RADIUS_DEFAULTS: [(&str, i64); 3] = [("window", crate::frame::RADIUS), ("dock", 18), ("menu", 7)];
+pub const RADIUS_DEFAULTS: [(&str, i64); 3] = [("window", crate::frame::RADIUS), ("dock", 24), ("menu", 12)];
 pub const RADIUS_RANGE: [(&str, (i64, i64)); 3] = [("window", (0, 24)), ("dock", (0, 32)), ("menu", (0, 16))];
 
 /// The radii in effect: (window, dock, menu), each in its range.
@@ -94,13 +94,14 @@ pub fn radius_tokens(r: &[(&str, i64); 3]) -> Values {
     };
     let (w, d, m) = (get("window"), get("dock"), get("menu"));
     [
+        // Golden Gate: capsule buttons (half of control_h), round menu rows
         ("r_window", format!("{w}px")),
-        ("r_button", scaled(10, w, 5)),
+        ("r_button", scaled(20, w, 12)),
         ("r_plate", format!("{d}px")),
         ("r_menu", format!("{m}px")),
-        ("r_menu_row", scaled(7, m, 4)),
-        ("r_label", scaled(7, m, 6)),
-        ("r_dialog", scaled(7, m, 12)),
+        ("r_menu_row", scaled(12, m, 8)),
+        ("r_label", scaled(12, m, 10)),
+        ("r_dialog", scaled(12, m, 20)),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_string(), v))
@@ -139,12 +140,12 @@ pub fn traffic_tokens(f: &crate::frame::Frame) -> Values {
 /// A few to pick from -- the first is the theme's own -- or any colour.
 /// The names are shown translated (tr! of the name; marked with n_!).
 pub const BACKGROUNDS_LIGHT: [(&str, &str); 8] = [
-    (sonata_i18n::n_!("Default"), "#ececec"), (sonata_i18n::n_!("Paper"), "#f5f3ee"), (sonata_i18n::n_!("Sand"), "#efe8dc"),
+    (sonata_i18n::n_!("Default"), "#f2f2f5"), (sonata_i18n::n_!("Paper"), "#f5f3ee"), (sonata_i18n::n_!("Sand"), "#efe8dc"),
     (sonata_i18n::n_!("Mist"), "#e4e9f0"), (sonata_i18n::n_!("Mint"), "#e3eee7"), (sonata_i18n::n_!("Rose"), "#f1e5e8"),
     (sonata_i18n::n_!("Lavender"), "#e9e5f2"), (sonata_i18n::n_!("Butter"), "#f2eedb"),
 ];
 pub const BACKGROUNDS_DARK: [(&str, &str); 8] = [
-    (sonata_i18n::n_!("Default"), "#18181a"), (sonata_i18n::n_!("Black"), "#0b0b0c"), (sonata_i18n::n_!("Graphite"), "#26262a"),
+    (sonata_i18n::n_!("Default"), "#1c1c1e"), (sonata_i18n::n_!("Black"), "#0b0b0c"), (sonata_i18n::n_!("Graphite"), "#26262a"),
     (sonata_i18n::n_!("Navy"), "#121826"), (sonata_i18n::n_!("Forest"), "#121c16"), (sonata_i18n::n_!("Plum"), "#1d1420"),
     (sonata_i18n::n_!("Espresso"), "#1f1915"), (sonata_i18n::n_!("Teal"), "#0f1e1f"),
 ];
@@ -549,7 +550,7 @@ mod tests {
     #[test]
     fn test_defaults_are_the_designed_values() {
         let pal = user_palette(false, &Map::new());
-        for (k, v) in [("r_window", "10px"), ("r_button", "5px"), ("r_plate", "18px"), ("r_menu", "7px"), ("r_menu_row", "4px"), ("r_label", "6px"), ("r_dialog", "12px")] {
+        for (k, v) in [("r_window", "20px"), ("r_button", "12px"), ("r_plate", "24px"), ("r_menu", "12px"), ("r_menu_row", "8px"), ("r_label", "10px"), ("r_dialog", "20px")] {
             assert_eq!(pal[k], v, "{k}");
         }
     }
@@ -560,7 +561,7 @@ mod tests {
         assert_eq!(user_radii(&c), [("window", 16), ("dock", 4), ("menu", 16)]); // clamped
         let pal = user_palette(true, &c);
         assert_eq!((pal["r_window"].as_str(), pal["r_plate"].as_str(), pal["r_menu"].as_str()), ("16px", "4px", "16px"));
-        assert_eq!(pal["r_button"], "8px");
+        assert_eq!(pal["r_button"], "10px");
     }
 
     /// Vini: with a bigger radius the window buttons stayed put and crowded
@@ -568,9 +569,9 @@ mod tests {
     #[test]
     fn test_window_buttons_crowded_a_rounder_corner() {
         let pal = user_palette(false, &cfg(serde_json::json!({"radius": {"window": 24}})));
-        let extra = (24.0 - 10.0) / 2.0;
-        assert_eq!(pal["tl_margin_left"], px_g(13.0 + extra - 6.0 - 4.0));
-        assert_eq!(pal["tl_margin_top"], px_g(14.0 + extra - 6.0));
+        let extra = (24.0 - 20.0) / 2.0;
+        assert_eq!(pal["tl_margin_left"], px_g(18.0 + extra - 6.0 - 4.0));
+        assert_eq!(pal["tl_margin_top"], px_g(19.0 + extra - 6.0));
     }
 
     #[test]
@@ -578,7 +579,7 @@ mod tests {
         let pal = user_palette(false, &cfg(serde_json::json!({"button_size": 16})));
         assert_eq!(pal["tl_dot"], "16px");
         // the same room from the edge (a bigger dot grows inwards), minus half the wider gap
-        assert_eq!((pal["tl_margin_left"].as_str(), pal["tl_half_gap"].as_str()), ("1.5px", "5.5px"));
+        assert_eq!((pal["tl_margin_left"].as_str(), pal["tl_half_gap"].as_str()), ("6.5px", "5.5px"));
     }
 
     #[test]

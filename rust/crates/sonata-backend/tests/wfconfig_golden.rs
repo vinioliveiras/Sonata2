@@ -10,8 +10,10 @@
 //! the overrides file as the step left it (old key names migrated), `.ok`
 //! whether the overrides step succeeded. One change since: XWayland's
 //! XSETTINGS manager is `sonata2-rs xsettings` (the Python wrote its own
-//! `env PYTHONPATH=... python3 -m sonata2.xsettings`). Every run is in a
-//! temporary folder.
+//! `env PYTHONPATH=... python3 -m sonata2.xsettings`). And one more
+//! (2026-12, Golden Gate): the theme's window radius is 20 and its buttons
+//! sit 18 px in, so the frame's radius and button offsets moved with it.
+//! Every run is in a temporary folder.
 
 use std::path::{Path, PathBuf};
 

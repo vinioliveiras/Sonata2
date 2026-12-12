@@ -74,3 +74,28 @@ fn test_wayfire_patches_failed_on_wayfire_669bbe36() {
     }
     assert!(checked >= 2, "no patch touches {file} any more: drop its copies");
 }
+
+/// The Liquid Glass shader's own lines (the `+` lines of its blur-base.cpp).
+fn liquid_shader() -> String {
+    let patch = std::fs::read_to_string(root().join("wayfire-plugin/wayfire-liquid-glass.patch")).unwrap();
+    section(&patch, "plugins/blur/blur-base.cpp").unwrap().lines().filter(|l| l.starts_with('+')).map(|l| &l[1..]).collect::<Vec<_>>().join("\n")
+}
+
+/// Vini, after installing Golden Gate: the glass's rounded edges were
+/// jagged -- the Apps menu's corner drew its rim in steps -- and the dark
+/// Files window had a light, jagged line round its corners. The shader
+/// counted 16 points, each glass or not, so the edge came in a few steps; and
+/// every Sonata window is blurred, so an opaque one got the rim on its
+/// antialiased corner. Now a point's glass is soft (its antialiasing
+/// counts), the count is 48 points on turned rings, and glass that is
+/// opaque inside doesn't bend or catch the light.
+#[test]
+fn test_liquid_glass_edges_were_jagged() {
+    let shader = liquid_shader();
+    let glass_at = shader.split("float glass_at(vec2 uv)").nth(1).unwrap().split("\n}").next().unwrap();
+    assert!(glass_at.contains("smoothstep("), "a point's glass must be soft:\n{glass_at}");
+    assert!(!glass_at.contains("* step(alpha_threshold"), "a hard step makes the edge come in steps:\n{glass_at}");
+    assert!(shader.contains("k <= 4") && shader.contains("i < 12") && shader.contains("n / 48.0"), "4 rings of 12 reads");
+    assert!(shader.contains("float clear = 1.0 - smoothstep("), "an opaque window must keep its plain corner");
+    assert!(shader.contains("edge *= clear;"), "nothing bends or shines where the glass is opaque");
+}

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Sonata takes on the look of macOS Golden Gate. Windows are rounder (20 px corners, their buttons a little further in), buttons, pop-up buttons, segmented controls and search fields are capsules, switches are wider, menus and panels rounder, and the toolbars of Files, Notes and the other apps hold their tools in capsules, with no line under the toolbar or beside the sidebar. Launchpad and the icons stay as they were. A corner size you picked in Settings > Appearance stays yours. WacOS's look was the reference; its licence doesn't allow reusing its code, so Sonata's is its own.
+- The glass keeps its frosted look from before Golden Gate (the same tint and soft rim on the Dock, the menu bar, menus and panels), now with Golden Gate's rounder shapes. Liquid Glass is there as an option: every glass part bends what is behind it at its edges, with a slight colour fringe and a rim of light that is brightest at the top-left and bottom-right. It's off unless you turn it on in Settings > Appearance > Glass & Transparency > Liquid Glass; Accessibility > Reduce transparency keeps it off. Turned on, its rounded edges are smooth, and windows you can't see through (Files, Settings) keep their plain corners; it comes with Sonata's Wayfire (wayfire-liquid-glass.patch), built again by the next update.
+
 ## 0.24.0-alpha -- 2026-12-12
 
 Windows move like macOS Golden Gate's. They open with a little bounce

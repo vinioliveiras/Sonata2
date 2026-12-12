@@ -388,6 +388,17 @@ fn reduce_transparency(appearance: &Map<String, Value>) -> bool {
     crate::util::truthy(appearance.get("reduce_transparency"))
 }
 
+/// Liquid Glass (Settings > Appearance, appearance.json "liquid_glass", off
+/// unless turned on): every glass part bends what is behind it at its
+/// edges, with a colour fringe and a rim of light -- the shader Sonata's
+/// Wayfire adds to its blur (wayfire-plugin/wayfire-liquid-glass.patch; a
+/// Wayfire without it ignores the option). Off by default: Vini found it
+/// odd beside Golden Gate's shapes, and kept the frosted glass Sonata had
+/// before. Never with Reduce transparency.
+pub fn liquid_glass(appearance: &Map<String, Value>) -> bool {
+    crate::util::truthy(appearance.get("liquid_glass")) && !reduce_transparency(appearance)
+}
+
 /// Glass title bars wanted and possible (not with Reduce transparency).
 pub fn glass_bars() -> bool {
     let a = frame::appearance();
@@ -418,6 +429,7 @@ pub fn color_options(dark: bool, glass: bool, appearance: &Map<String, Value>, p
     out.push(("blur", "blur_by_default", rule));
     out.push(("blur", "kawase_offset", format!("{}", blur_offset(blur_strength(appearance))))); // one strength for all
     out.push(("blur", "alpha_threshold", format!("{}", blur_threshold(parts, &t)))); // see-through parts stay frosted
+    out.push(("blur", "liquid_glass", liquid_glass(appearance).to_string()));
     out.push(("sonata-corners", "outline", format!("\\{}", frame::wayfire_color(&get(&t, "window_outline"), false))));
     // the window's background while it's resized without its contents (sonata-resize):
     // the windows' glass when it is on (Vini: frosted like the rest), else solid
@@ -586,6 +598,42 @@ mod tests {
         let t = sonata_ui::tokens::palette(false);
         assert_eq!(blur_threshold(&p(&["dock"]), &t), 0.43); // light glass is under 0.5
         assert_eq!(blur_threshold(&p(&[]), &t), 0.5);
+    }
+
+    /// Liquid Glass follows its switch, and never with Reduce transparency.
+    #[test]
+    fn test_liquid_glass_follows_its_switch_and_reduce_transparency() {
+        let a = |v: serde_json::Value| v.as_object().unwrap().clone();
+        assert!(liquid_glass(&a(serde_json::json!({"liquid_glass": true}))));
+        assert!(!liquid_glass(&a(serde_json::json!({"liquid_glass": false}))));
+        assert!(!liquid_glass(&a(serde_json::json!({"liquid_glass": true, "reduce_transparency": true}))));
+        let opts = color_options(false, false, &a(serde_json::json!({"liquid_glass": true})), &all_on());
+        assert!(opts.contains(&("blur", "liquid_glass", "true".to_string())));
+    }
+
+    /// Golden Gate's glass looked odd: Liquid Glass bent and lit every edge
+    /// by default. The frosted glass of before is the default again; Liquid
+    /// Glass is there for whoever turns it on.
+    #[test]
+    fn test_golden_gate_glass_looked_odd_liquid_glass_is_off_by_default() {
+        assert!(!liquid_glass(&Map::new()));
+        assert!(color_options(false, false, &Map::new(), &all_on()).contains(&("blur", "liquid_glass", "false".to_string())));
+    }
+
+    /// The glass's tint and rim are the frosted glass's of before Golden
+    /// Gate (its thinner, brighter-rimmed glass went with Liquid Glass);
+    /// Golden Gate's shapes stay.
+    #[test]
+    fn test_golden_gate_glass_looked_odd_the_tint_is_the_frosted_one() {
+        let dark = sonata_ui::tokens::palette(true);
+        let light = sonata_ui::tokens::palette(false);
+        assert_eq!(dark["glass_tint"], "rgba(16, 16, 20, 0.58)");
+        assert_eq!(dark["bar_bg"], "rgba(16, 16, 20, 0.58)");
+        assert_eq!(dark["highlight"], "rgba(255, 255, 255, 0.15)");
+        assert_eq!(light["glass_tint"], "rgba(228, 228, 234, 0.45)");
+        assert_eq!(light["bar_bg"], "rgba(228, 228, 234, 0.45)");
+        assert_eq!(light["highlight"], "rgba(255, 255, 255, 0.60)");
+        assert_eq!(light["r_window"], "20px", "Golden Gate's corners stay");
     }
 
     fn all_on() -> Vec<(&'static str, sonata_ui::glass::Part)> {

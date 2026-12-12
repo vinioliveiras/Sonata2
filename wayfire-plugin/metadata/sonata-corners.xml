@@ -6,7 +6,7 @@
 		<category>Effects</category>
 		<option name="radius" type="int">
 			<_short>Corner radius</_short>
-			<default>10</default>
+			<default>20</default>
 			<min>0</min>
 			<max>40</max>
 		</option>

@@ -326,8 +326,8 @@ mod tests {
         assert!(css.contains("border-radius: 50%")); // round, not Steam's squares
         assert!(css.contains("div._3LKQ3S_yqrebeNLF6aeiog { display: none")); // no Big Picture button
         assert!(!css.contains("--adw-")); // Steam's own colours stay
-        assert!(css.contains("left: 7px")); // Sonata's place, on the left
-        assert!(css.contains("window-controls) { position: fixed !important; top: 8px !important; right: 7px"));
+        assert!(css.contains("left: 12px")); // Sonata's place, on the left
+        assert!(css.contains("window-controls) { position: fixed !important; top: 13px !important; right: 12px"));
         assert!(css.contains("div.qP17eBPXkfezFfexZ4hC3 { flex: 0 0 8px"));
         assert!(css.contains("margin-left:"));
         // Friends / Settings keep the buttons on the right: close at the edge (Windows' order)
@@ -337,7 +337,7 @@ mod tests {
         let mut right = Map::new();
         right.insert("buttons_side".into(), Value::String("right".into()));
         let css = window_css_for(&frame::frame_from(&right), &pics());
-        assert!(css.contains("right: 7px") && !css.contains("margin-left:"));
+        assert!(css.contains("right: 12px") && !css.contains("margin-left:"));
     }
 
     #[test]
