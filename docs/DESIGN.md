@@ -1,8 +1,9 @@
 # Sonata design system
 
-Reference: macOS Golden Gate (macOS 27, Apple HIG) with Liquid Glass: round
-windows and capsule controls, glass that bends at its edges. Launchpad keeps
-its own look. WacOS's look is a reference too, never its code (its licence).
+Reference: macOS Golden Gate (macOS 27, Apple HIG): round windows and capsule
+controls, on the frosted glass Sonata had before (Big Sur's tint and rim).
+Liquid Glass -- glass that bends at its edges -- is an option, off by default.
+Launchpad keeps its own look. WacOS's look is a reference too, never its code (its licence).
 Code: the `sonata-ui` crate ([`rust/crates/sonata-ui/`](../rust/crates/sonata-ui)).
 Gallery: `sonata2 gallery [--dark]`.
 

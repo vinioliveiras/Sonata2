@@ -753,7 +753,7 @@ fn glass_group(ctx: &Ctx) -> adw::PreferencesGroup {
     let desc = tr!("Frosted, see-through backgrounds. Off: solid.") + &(if reduce { " ".to_string() + &tr!("Accessibility > Reduce transparency is on: everything is solid now.") } else { " ".into() });
     let g = group(&tr!("Glass & Transparency"), &desc);
     let w = Rc::downgrade(ctx);
-    g.add(&switch_row(&tr!("Liquid Glass"), b(&app, "liquid_glass", true), move |on| with(&w, |ctx| set_liquid_glass(ctx, on)),
+    g.add(&switch_row(&tr!("Liquid Glass"), b(&app, "liquid_glass", false), move |on| with(&w, |ctx| set_liquid_glass(ctx, on)),
         &tr!("Glass bends what is behind it at its edges and catches the light")));
     let lk = look(ctx);
     lk.glass_sliders.borrow_mut().clear();
