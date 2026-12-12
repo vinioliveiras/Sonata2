@@ -3,10 +3,11 @@ near its edges, splits its colours a little there and catches the light,
 brightest where the edge faces the top left or turns away from it. Each view's
 own picture says where its glass is: a point is glass where the view is at
 least as opaque as the glass (alpha_threshold; shadows are not), and how much
-of the glass is around it on two rings says how near the edge it is and which
-way is out. Off unless blur/liquid_glass is on (Sonata sets it: Settings >
-Appearance > Liquid Glass); a Wayfire without these options in its blur.xml
-keeps the plain frosted glass, and changing one repaints at once.
+of the glass is around it, on four rings of twelve, says how near the edge it
+is and which way is out. Only glass you can see through bends: an opaque
+window keeps its plain corner. Off unless blur/liquid_glass is on (Sonata sets
+it: Settings > Appearance > Liquid Glass); a Wayfire without these options in
+its blur.xml keeps the plain frosted glass, and changing one repaints at once.
 
 diff --git a/metadata/blur.xml b/metadata/blur.xml
 index 3df35188..daee0631 100644
@@ -54,7 +55,7 @@ index 3df35188..daee0631 100644
  			<_short>Blur alpha exponent</_short>
  			<_long>Controls the curve of the blur transition below the alpha threshold. Lower values strengthen blur at low opacity, while higher values weaken it.</_long>
 diff --git a/plugins/blur/blur-base.cpp b/plugins/blur/blur-base.cpp
-index 1d84934e..8f9954e4 100644
+index 1d84934e..baf8056d 100644
 --- a/plugins/blur/blur-base.cpp
 +++ b/plugins/blur/blur-base.cpp
 @@ -8,6 +8,8 @@
@@ -81,16 +82,17 @@ index 1d84934e..8f9954e4 100644
  
  varying highp vec2 uvpos[2];
  
-@@ -50,16 +60,94 @@ vec3 saturation(vec3 rgb, float adjustment)
+@@ -50,16 +60,115 @@ vec3 saturation(vec3 rgb, float adjustment)
      return mix(intensity, rgb, adjustment);
  }
  
-+/* 1 where the view is glass: its own picture, at least as opaque as the
-+ * glass (a shadow is not), inside its texture */
++/* how much the view is glass here, 0..1: its own picture, against the
++ * glass's opacity (a shadow is not glass), inside its texture. Soft, so an
++ * antialiased edge gives an in-between value, not a step */
 +float glass_at(vec2 uv)
 +{
 +    vec2 o = step(vec2(0.0), uv) * step(uv, vec2(1.0));
-+    return o.x * o.y * step(alpha_threshold * 0.9, get_pixel(uv).a);
++    return o.x * o.y * smoothstep(alpha_threshold * 0.5, alpha_threshold, get_pixel(uv).a);
 +}
 +
 +/* the blurred background, `d` (the view's uv) away from here */
@@ -108,26 +110,46 @@ index 1d84934e..8f9954e4 100644
 -    vec4 c = pow(blur_alpha, alpha_exponent) * bp;
 +    vec4 bp;
 +    vec3 light = vec3(0.0);
++    /* most of the glass is far from its edge: a ring a band wide, all
++     * glass, says so in 8 reads, and the rest is skipped */
++    float far = 0.0;
 +    if (liquid > 0.5 && blur_alpha > 0.0)
 +    {
-+        /* how near the edge, and which way is out: the glass around this
-+         * point, on two rings a band and half a band wide */
-+        float n = 0.0;
-+        vec2 g  = vec2(0.0);
 +        for (int i = 0; i < 8; i++)
 +        {
-+            float t  = float(i) * 0.7853982;
-+            vec2 dir = vec2(cos(t), sin(t));
-+            for (int k = 1; k <= 2; k++)
++            float t = float(i) * 0.7853982;
++            far += glass_at(uvpos[0] + vec2(cos(t), sin(t)) * band);
++        }
++    }
++
++    if (liquid > 0.5 && blur_alpha > 0.0 && far < 7.99)
++    {
++        /* how near the edge, and which way is out: the glass around this
++         * point on 4 rings, 12 directions each, every ring turned a little
++         * so no two reads share a line -- the count changes a read at a
++         * time as the edge comes nearer, smooth even round a corner */
++        float n = 0.0;
++        vec2 g  = vec2(0.0);
++        for (int k = 1; k <= 4; k++)
++        {
++            float r = 0.25 * float(k);
++            for (int i = 0; i < 12; i++)
 +            {
-+                float m = glass_at(uvpos[0] + dir * band * (0.5 * float(k)));
++                float t  = (float(i) + 0.25 * float(k)) * 0.5235988;
++                vec2 dir = vec2(cos(t), sin(t));
++                float m  = glass_at(uvpos[0] + dir * band * r);
 +                n += m;
-+                g += dir * m;
++                g += dir * m * (1.25 - r);
 +            }
 +        }
 +
-+        float edge = clamp(2.0 * (1.0 - n / 16.0), 0.0, 1.0);    /* 0 inside, 1 on the edge */
++        float edge = smoothstep(0.0, 1.0, clamp(2.0 * (1.0 - n / 48.0), 0.0, 1.0));    /* 0 inside, 1 on the edge */
 +        vec2 out_dir = length(g) > 0.001 ? -normalize(g) : vec2(0.0);
++        /* only glass you can see through bends light: a window that is
++         * opaque inside (Files, Settings) keeps its plain antialiased
++         * corner, with no rim on it */
++        float clear = 1.0 - smoothstep(0.85, 0.98, get_pixel(uvpos[0] - out_dir * band).a);
++        edge *= clear;
 +        /* a lens: at the edge it shows what is further in */
 +        vec2 d = -out_dir * band * refraction * edge * edge * edge;
 +        float spread = 0.35 * dispersion;
@@ -179,7 +201,7 @@ index 1d84934e..8f9954e4 100644
  wf_blur_base::wf_blur_base(std::string name)
  {
      this->algorithm_name = name;
-@@ -81,6 +169,15 @@ wf_blur_base::wf_blur_base(std::string name)
+@@ -81,6 +190,15 @@ wf_blur_base::wf_blur_base(std::string name)
      this->offset_opt.set_callback(options_changed);
      this->degrade_opt.set_callback(options_changed);
      this->iterations_opt.set_callback(options_changed);
@@ -195,7 +217,7 @@ index 1d84934e..8f9954e4 100644
  
      wf::gles::run_in_context_if_gles([&]
      {
-@@ -90,6 +187,11 @@ wf_blur_base::wf_blur_base(std::string name)
+@@ -90,6 +208,11 @@ wf_blur_base::wf_blur_base(std::string name)
  
  wf_blur_base::~wf_blur_base()
  {
@@ -207,7 +229,7 @@ index 1d84934e..8f9954e4 100644
      wf::gles::run_in_context_if_gles([&]
      {
          program[0].free_resources();
-@@ -311,6 +413,14 @@ void wf_blur_base::render(wf::gles_texture_t src_tex, wf::geometry_t src_box, co
+@@ -311,6 +434,14 @@ void wf_blur_base::render(wf::gles_texture_t src_tex, wf::geometry_t src_box, co
      blend_program.uniform1f("sat", saturation_opt);
      blend_program.uniform1f("alpha_threshold", alpha_threshold_opt);
      blend_program.uniform1f("alpha_exponent", alpha_exponent_opt);
